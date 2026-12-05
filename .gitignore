@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local working copy of the spec (committed copy lives in docs/SPEC.md)
+/SPEC.md
+
+# Personal / confidential material, never committed
+Taha-Ze-CV-AI.pdf
+Cognivra_AIX_Practical_Test_AI_Native_Engineer_v0.1.pdf
+Practical_Test_Sample_Invoices_v0.1.zip
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
