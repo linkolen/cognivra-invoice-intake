@@ -224,3 +224,48 @@ Each entry: milestone, what happened, what was corrected or decided.
   twice). Verified live: a 60 KB POST returns a 413 problem and logs no attempt.
 - **Restart check without the LLM** (with migration 0002): second `up` runs no upgrade, data
   survives. The spec's full version (evaluator twice) is deferred to the final real run.
+
+## M8 — Docs & delivery
+
+- **README written for a newcomer:** prerequisites, `.env` table, run, test, evaluate, reset,
+  architecture. Every command in it was taken from the setup the milestones verified. It includes
+  a `.env` check that prints no values (`docker compose config --quiet`) and the evaluator's
+  `--user "$(id -u)"` fallback for hosts where `samples_v0.1/` is not world-readable.
+- **Real key found in `.env.example` (not committed).** When the user added the key, it also
+  landed in the tracked `.env.example` in the working tree. Detected by `git status` (value checked
+  by prefix and length only, never printed). The file was never staged. A note in the README now
+  says `.env.example` is committed and must hold placeholders only.
+- **New pytest warning after a rebuild:** a `DeprecationWarning` from FastAPI's own telemetry
+  import of `opentelemetry._logs`. Transitive dependencies are not locked, so a rebuild picked up
+  a newer `opentelemetry`. Not our code; no impact. A lock file is on the two-more-days list.
+- **Secret scan (verification step 5):** `git grep` of the committed tree and `git log -p --all`
+  for `sk-ant-…`, AWS/GitHub key shapes, private keys and hard-coded passwords: 0 matches. No
+  `.env`, PDF, ZIP or root `SPEC.md` is tracked.
+- **No real volume existed before the final run** (`docker volume ls`), so no `down -v` was needed.
+
+## Final real run (M4/M5/M6/M7 deferred checks)
+
+Run on the user's key after M8 docs, on the real `invoice-intake` project. 33 LLM calls in total,
+**$0.2356** (82,912 input / 6,980 output tokens).
+
+- **Setup slip (user's `.env`, caught before any call):** `DATABASE_URL`/`TEST_DATABASE_URL` still
+  held the literal `<POSTGRES_PASSWORD>`, so `migrate` failed authentication. Diagnosed with a
+  script that printed only booleans (placeholder present? password matches?), never the values.
+- **Verification 2 (M5 "done when"):** `/health` → `{"status":"ok","database":"ok"}`; POST
+  `invoice_01` → **201 `accepted`**, $0.007724, 3.8 s. Repeat POST → 200, same `invoice_id`.
+- **Verification 4 (M6 "done when"):** evaluator → **100 % on all 8 fields**, `status` 10/10,
+  $0.007339 per document (target ≤ $0.02), average 2.24 s, p95 2.66 s (target ≤ 10 s). Rejections:
+  04 `TOTALS_MISMATCH`, 07 `INVALID_INVOICE_DATE`, 09 `MISSING_INVOICE_NUMBER`, as expected.
+- **Live retry evidence:** one call failed with `APIConnectionError`; attempt 2 succeeded. Both
+  attempts are in `extraction_attempts`, linked to the invoice.
+- **Logs:** 73 API log lines, all JSON, none containing invoice content.
+- **Verification 3 (M7 restart test) — spec contradiction found.** `down` (no `-v`) and `up`: no
+  migration ran, all rows survived (10 invoices / 26 lines). The evaluator twice then added
+  exactly **one invoice and two lines per run, all `invoice_09`**, which has no invoice number.
+  The spec also says "invoices without a number are never deduplicated" (tested in M3), so step
+  3's "row counts must be the same" cannot hold for this sample set. Behaviour was not changed;
+  raised with the user. Every numbered invoice returned 200 with no new row.
+- **Agent mistake, kept as is (user decision).** The contradiction was in the agent's own spec
+  and was not caught when step 3 was written: checking the samples against the dedupe rule would
+  have shown `invoice_09` cannot be deduplicated. The user chose to keep both the behaviour and
+  the spec as written. Recorded under "what the agent got wrong" in `docs/DELIVERY_NOTE.md`.
