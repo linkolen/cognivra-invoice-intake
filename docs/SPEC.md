@@ -250,7 +250,7 @@ sequenceDiagram
 | `MISSING_SUPPLIER_NAME` | `supplier_name` null or blank | Required field missing: supplier name. |
 | `MISSING_INVOICE_NUMBER` | `invoice_number` null or blank | Required field missing: invoice number. |
 | `MISSING_INVOICE_DATE` | `invoice_date_as_written` and `invoice_date_iso_candidate` are both null | Required field missing: invoice date. |
-| `INVALID_INVOICE_DATE` | `invoice_date_as_written` not null, and `invoice_date_iso_candidate` is null or fails `date.fromisoformat` (e.g. 31/02); derived `invoice_date` is null, LLM values kept | Invoice date is not a valid date. |
+| `INVALID_INVOICE_DATE` | at least one of `invoice_date_as_written` / `invoice_date_iso_candidate` is not null, and `invoice_date_iso_candidate` is null or fails `date.fromisoformat` (e.g. 31/02); derived `invoice_date` is null, LLM values kept. *(Amended in M2 with user approval: previously required `invoice_date_as_written` not null, which let an impossible ISO candidate with no written date pass.)* | Invoice date is not a valid date. |
 | `MISSING_CURRENCY` | `currency` null | Required field missing: currency. |
 | `INVALID_CURRENCY_CODE` | `currency` does not match `^[A-Z]{3}$` | Currency is not a valid ISO 4217 code. |
 | `MISSING_TOTAL` | `total` null | Required field missing: total. |

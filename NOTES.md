@@ -23,3 +23,23 @@ Each entry: milestone, what happened, what was corrected or decided.
   `.venv` (`pytest`); the `test` service takes over from M3.
 - **Root `SPEC.md` ignored.** The working copy at the repo root is git-ignored; the committed copy
   is `docs/SPEC.md`, so there is one source of truth in the repo.
+
+## M2 — Validation
+
+- **Currency regex trap.** `re.match(r"^[A-Z]{3}$", "SAR\n")` is true because `$` also matches
+  before a trailing newline. The rule uses `re.fullmatch(r"[A-Z]{3}")`; a test covers `"EUR\n"`.
+- **`date.fromisoformat` is looser than `YYYY-MM-DD`.** On Python 3.12 it also accepts
+  `20261005` and `2026-W41-1`. The spec names `date.fromisoformat`, so the rule uses it as
+  written; flagged to the user as an open question rather than tightened silently.
+- **Spec gap in the date rules (fixed with user approval).** If `invoice_date_as_written` was null
+  but `invoice_date_iso_candidate` was an impossible date, no rule fired (`MISSING_INVOICE_DATE`
+  needs both null, `INVALID_INVOICE_DATE` needed `as_written` not null), so the invoice could be
+  accepted with a null derived date. First implemented literally and raised with the user; the user
+  approved the fix: `INVALID_INVOICE_DATE` now fires when any date was extracted but no real date
+  can be derived. `docs/SPEC.md` amended; two tests added.
+- **`TOTALS_MISMATCH` detail when tax is missing.** `tax_amount` in `detail` is `null` (what was
+  extracted), while the computation uses 0 as the spec says. `computed_total` shows the result.
+- **Commit granularity.** M2.1–M2.3 live in one module and were written together, so they landed
+  in one `feat:` commit instead of three.
+- **Cross-check.** Running the validator on the field values from `expected.json` (07 with its
+  as-written date `31/02/2026`) gives the expected status and code for all 10 samples.
