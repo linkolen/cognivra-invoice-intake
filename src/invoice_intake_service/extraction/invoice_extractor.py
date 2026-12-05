@@ -4,34 +4,20 @@ An extractor turns invoice text into an `ExtractedInvoice` and reports every att
 so the caller can log attempts and charge their cost to the invoice.
 """
 
-from decimal import Decimal
-from enum import StrEnum
+from collections.abc import Callable
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from invoice_intake_service.domain.extraction_attempt import (  # re-exported
+    AttemptOutcome as AttemptOutcome,
+)
+from invoice_intake_service.domain.extraction_attempt import (
+    ExtractionAttempt as ExtractionAttempt,
+)
 from invoice_intake_service.domain.invoice import ExtractedInvoice, ExtractionRecord
 
-
-class AttemptOutcome(StrEnum):
-    SUCCESS = "success"
-    RETRYABLE_ERROR = "retryable_error"
-    FATAL_ERROR = "fatal_error"
-
-
-class ExtractionAttempt(BaseModel):
-    """One LLM call, successful or not. Mirrors a future `extraction_attempts` row."""
-
-    model_config = ConfigDict(frozen=True)
-
-    attempt_number: int
-    outcome: AttemptOutcome
-    error_type: str | None = None
-    error_message: str | None = None
-    input_tokens: int = 0
-    output_tokens: int = 0
-    cost_usd: Decimal = Decimal("0")
-    duration_ms: int = 0
+AttemptListener = Callable[[ExtractionAttempt], None]
 
 
 class ExtractionResult(BaseModel):
@@ -87,6 +73,12 @@ class MalformedOutputError(LlmReplyError):
 
 
 class InvoiceExtractor(Protocol):
-    def extract_invoice_fields(self, invoice_text: str) -> ExtractionResult:
-        """Return the fields as written, or raise an `ExtractionError` subclass."""
+    def extract_invoice_fields(
+        self, invoice_text: str, on_attempt: AttemptListener | None = None
+    ) -> ExtractionResult:
+        """Return the fields as written, or raise an `ExtractionError` subclass.
+
+        `on_attempt` is called right after every attempt, so attempts can be stored as they
+        happen rather than only at the end.
+        """
         ...

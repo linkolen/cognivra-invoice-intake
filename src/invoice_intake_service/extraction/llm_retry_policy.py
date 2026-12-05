@@ -24,6 +24,7 @@ from enum import StrEnum
 import anthropic
 
 from invoice_intake_service.extraction.invoice_extractor import (
+    AttemptListener,
     AttemptOutcome,
     ExtractionAttempt,
     ExtractionFailedError,
@@ -112,6 +113,7 @@ def run_with_retries[ReplyT](
     sleep: Callable[[float], None] = time.sleep,
     random_fraction: Callable[[], float] = random.random,
     clock: Callable[[], float] = time.monotonic,
+    on_attempt: AttemptListener | None = None,
 ) -> RetryRunResult[ReplyT]:
     """Call `request_attempt(max_tokens)` until it succeeds or the policy gives up.
 
@@ -120,6 +122,12 @@ def run_with_retries[ReplyT](
     Exceptions outside the table (bugs) propagate unchanged.
     """
     attempts: list[ExtractionAttempt] = []
+
+    def record(attempt: ExtractionAttempt) -> None:
+        attempts.append(attempt)
+        if on_attempt is not None:
+            on_attempt(attempt)
+
     max_tokens = initial_max_tokens
     max_tokens_doubled = False
     last_retry_after_seconds: float | None = None
@@ -132,7 +140,7 @@ def run_with_retries[ReplyT](
             duration_ms = int((clock() - started_at) * 1000)
             decision = classify_failure(error, max_tokens_doubled)
             input_tokens, output_tokens = _tokens_spent(error)
-            attempts.append(
+            record(
                 ExtractionAttempt(
                     attempt_number=attempt_number,
                     outcome=AttemptOutcome.FATAL_ERROR
@@ -165,7 +173,7 @@ def run_with_retries[ReplyT](
                 )
             continue
 
-        attempts.append(
+        record(
             ExtractionAttempt(
                 attempt_number=attempt_number,
                 outcome=AttemptOutcome.SUCCESS,

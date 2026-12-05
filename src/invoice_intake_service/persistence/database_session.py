@@ -2,6 +2,10 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
+# Postgres advisory lock taken by `migrations/env.py`, so concurrent `migrate` runs
+# (several replicas starting at once) apply migrations one at a time.
+MIGRATION_ADVISORY_LOCK_KEY = 4_120_250_001
+
 
 def create_database_engine(database_url: str) -> Engine:
     # pool_pre_ping drops dead connections after a database restart instead of failing a request.

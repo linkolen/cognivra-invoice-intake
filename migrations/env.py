@@ -2,14 +2,16 @@ import os
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 
+from invoice_intake_service.persistence.database_session import MIGRATION_ADVISORY_LOCK_KEY
 from invoice_intake_service.persistence.database_tables import Base
 
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep loggers created before migrations (e.g. the app's, when migrating in-process).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
@@ -36,9 +38,19 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     engine = create_engine(_database_url())
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
-        with context.begin_transaction():
-            context.run_migrations()
+        # Session-level lock: waits while another process migrates, survives the commits below,
+        # and is released explicitly (or when the connection closes, if this process dies).
+        lock_parameters = {"key": MIGRATION_ADVISORY_LOCK_KEY}
+        connection.execute(text("SELECT pg_advisory_lock(:key)"), lock_parameters)
+        connection.commit()
+        try:
+            context.configure(connection=connection, target_metadata=target_metadata)
+            with context.begin_transaction():
+                context.run_migrations()
+        finally:
+            connection.rollback()  # a failed migration leaves an aborted transaction
+            connection.execute(text("SELECT pg_advisory_unlock(:key)"), lock_parameters)
+            connection.commit()
     engine.dispose()
 
 

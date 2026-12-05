@@ -187,3 +187,40 @@ Each entry: milestone, what happened, what was corrected or decided.
   attempts all 10 POSTs, prints every report section, failures score 0.
 - **Deferred to the final real run:** M6.6 full evaluator run (about $0.08) and the "done when"
   (`status` at 100 %).
+
+## M7 — Hardening
+
+- **Attempts stored as they happen, not at the end.** An `on_attempt` callback runs through the
+  retry policy; the service writes each attempt in its own short transaction (the spec's wording),
+  so attempts survive even if the request dies mid-retry. `invoice_id` is set in the savepoint
+  that inserts a new invoice; failed and duplicate requests keep `invoice_id` null.
+- **Schema choices for `extraction_attempts` not spelled out in the spec:** `outcome` is a PG enum
+  (`success|retryable_error|fatal_error`); FK `invoice_id → invoices.id` (no cascade); index on
+  `request_id` (used by the linking update); token/cost/duration columns NOT NULL. Flagged to the
+  user.
+- **Attempt types moved to `domain/`** (`ExtractionAttempt`, `AttemptOutcome`): persistence may
+  only depend on the domain. `invoice_extractor` re-exports them.
+- **Model/migration drift test.** `compare_metadata` against the migrated test DB must be empty;
+  catches a model change without a migration.
+- **RFC 7807 everywhere.** Routes raise; app-level handlers produce problem+json for 404, 413,
+  422, 502, 503 and 500. Validation errors drop FastAPI's `input` field, which would echo the
+  invoice text. A 500 never shows internals. The 500 handler sets `X-Request-ID` itself because it
+  runs outside the middleware.
+- **`X-Request-ID`:** a client value is reused only if it is a UUID (it is stored in a uuid
+  column); otherwise a new one is generated.
+- **Alembic silenced the app's loggers (real bug, found by a test).** `fileConfig()` defaults to
+  `disable_existing_loggers=True`, so migrating in-process (the test fixtures) disabled every
+  logger created before. Fixed in `migrations/env.py`.
+- **Tracebacks could leak input.** `traceback.format_tb` includes source lines; the first version
+  of the "no raw text" test caught it. Exceptions are now logged as type + frame locations only,
+  never the message or source.
+- **JSON logs from the first line:** uvicorn runs with `--log-config logging_config.json` and
+  `--no-access-log` (the app logs one `request_completed` line per request). Verified every line
+  the container writes parses as JSON.
+- **Advisory lock tested with real processes.** Alembic's `context` is process-global, so the test
+  runs separate `alembic upgrade head` processes against a throwaway database. With the previous
+  `env.py` mounted over the new one, the two lock tests fail; with the lock they pass.
+- **413 is a service rule.** The cap is checked in UTF-8 bytes before any LLM call (`é` counts
+  twice). Verified live: a 60 KB POST returns a 413 problem and logs no attempt.
+- **Restart check without the LLM** (with migration 0002): second `up` runs no upgrade, data
+  survives. The spec's full version (evaluator twice) is deferred to the final real run.

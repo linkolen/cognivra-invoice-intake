@@ -22,6 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
+from invoice_intake_service.domain.extraction_attempt import AttemptOutcome
 from invoice_intake_service.domain.invoice import InvoiceStatus
 
 # Deterministic constraint names, so migrations and the models agree.
@@ -110,3 +111,37 @@ class InvoiceLineItemTable(Base):
     amount: Mapped[Decimal | None] = mapped_column(Numeric)
 
     invoice: Mapped[InvoiceTable] = relationship(back_populates="line_items")
+
+
+attempt_outcome_enum = Enum(
+    AttemptOutcome,
+    name="extraction_attempt_outcome",
+    values_callable=lambda outcomes: [outcome.value for outcome in outcomes],
+)
+
+
+class ExtractionAttemptTable(Base):
+    """One row per LLM call, written in its own short transaction as the call ends.
+
+    `invoice_id` is set in the transaction that inserts a new invoice; it stays null for failed
+    and duplicate requests, whose attempts are still kept (linked by `request_id`).
+    """
+
+    __tablename__ = "extraction_attempts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("invoices.id")
+    )
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    outcome: Mapped[AttemptOutcome] = mapped_column(attempt_outcome_enum, nullable=False)
+    error_type: Mapped[str | None] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 6), nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

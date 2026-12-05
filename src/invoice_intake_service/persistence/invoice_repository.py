@@ -7,7 +7,7 @@ Only `supplier_name_normalized` is derived here, for duplicate detection.
 import uuid
 from typing import Any, NamedTuple
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,7 @@ from invoice_intake_service.domain.invoice import (
 )
 from invoice_intake_service.domain.rejection_reasons import RejectionReason
 from invoice_intake_service.persistence.database_tables import (
+    ExtractionAttemptTable,
     InvoiceLineItemTable,
     InvoiceTable,
 )
@@ -31,12 +32,16 @@ class InvoiceSaveResult(NamedTuple):
     is_new: bool
 
 
-def save_invoice_if_new(session: Session, new_invoice: NewInvoice) -> InvoiceSaveResult:
+def save_invoice_if_new(
+    session: Session, new_invoice: NewInvoice, request_id: uuid.UUID | None = None
+) -> InvoiceSaveResult:
     """Insert the invoice and its lines atomically, or return the existing duplicate.
 
     Uniqueness is enforced by the partial unique index on
     (`supplier_name_normalized`, `invoice_number`), so concurrent requests cannot both win.
     The caller owns the outer transaction and commits it.
+    When the invoice is new, the request's `extraction_attempts` rows are linked to it in the
+    same savepoint; a duplicate leaves them unlinked.
     """
     with session.begin_nested():  # savepoint: invoice and lines are stored together or not at all
         inserted_invoice_id = session.execute(
@@ -48,6 +53,12 @@ def save_invoice_if_new(session: Session, new_invoice: NewInvoice) -> InvoiceSav
         if inserted_invoice_id is not None:
             session.add_all(_line_item_rows(inserted_invoice_id, new_invoice))
             session.flush()
+            if request_id is not None:
+                session.execute(
+                    update(ExtractionAttemptTable)
+                    .where(ExtractionAttemptTable.request_id == request_id)
+                    .values(invoice_id=inserted_invoice_id)
+                )
 
     if inserted_invoice_id is None:
         return InvoiceSaveResult(_load_duplicate_of(session, new_invoice), is_new=False)
