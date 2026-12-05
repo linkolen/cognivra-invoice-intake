@@ -31,6 +31,7 @@ RUN pip install ".[dev]"
 # The suite runs as a non-root user that cannot write .pytest_cache; it is not needed here.
 ENV PYTEST_ADDOPTS="-p no:cacheprovider"
 COPY tests ./tests
+COPY samples_v0.1 ./samples_v0.1
 USER appuser
 
 CMD ["pytest"]
