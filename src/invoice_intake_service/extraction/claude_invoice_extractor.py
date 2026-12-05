@@ -11,6 +11,7 @@ The beta endpoint is required for the server-side refusal fallback (`fallbacks="
 """
 
 import time
+from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any
 
@@ -24,12 +25,15 @@ from invoice_intake_service.extraction.extraction_prompt import (
     build_user_message,
 )
 from invoice_intake_service.extraction.invoice_extractor import (
-    AttemptOutcome,
-    ExtractionAttempt,
     ExtractionResult,
     MalformedOutputError,
     RefusalError,
     TruncatedOutputError,
+)
+from invoice_intake_service.extraction.llm_retry_policy import (
+    AttemptSuccess,
+    RetrySettings,
+    run_with_retries,
 )
 from invoice_intake_service.settings import Settings
 
@@ -78,33 +82,46 @@ class _AttemptReply(BaseModel):
 
 
 class ClaudeInvoiceExtractor:
-    def __init__(self, client: anthropic.Anthropic, settings: Settings) -> None:
+    def __init__(
+        self,
+        client: anthropic.Anthropic,
+        settings: Settings,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._client = client
         self._settings = settings
+        self._sleep = sleep
+        self._retry_settings = RetrySettings(
+            max_attempts=settings.llm_max_attempts,
+            base_delay_seconds=settings.llm_retry_base_delay_seconds,
+            max_delay_seconds=settings.llm_retry_max_delay_seconds,
+        )
 
     def extract_invoice_fields(self, invoice_text: str) -> ExtractionResult:
-        started_at = time.monotonic()
-        reply = self._request_extraction(invoice_text, INITIAL_MAX_OUTPUT_TOKENS)
-        cost_usd = self._cost_usd(reply.input_tokens, reply.output_tokens)
-        attempt = ExtractionAttempt(
-            attempt_number=1,
-            outcome=AttemptOutcome.SUCCESS,
-            input_tokens=reply.input_tokens,
-            output_tokens=reply.output_tokens,
-            cost_usd=cost_usd,
-            duration_ms=int((time.monotonic() - started_at) * 1000),
+        def request_attempt(max_tokens: int) -> AttemptSuccess[_AttemptReply]:
+            reply = self._request_extraction(invoice_text, max_tokens)
+            return AttemptSuccess(reply, reply.input_tokens, reply.output_tokens)
+
+        run = run_with_retries(
+            request_attempt,
+            initial_max_tokens=INITIAL_MAX_OUTPUT_TOKENS,
+            settings=self._retry_settings,
+            cost_of=self._cost_usd,
+            sleep=self._sleep,
         )
+        attempts = run.attempts
         return ExtractionResult(
-            extracted=reply.extracted,
+            extracted=run.reply.extracted,
+            # Failed attempts count toward the cost of the document.
             record=ExtractionRecord(
-                llm_model=reply.llm_model,
+                llm_model=run.reply.llm_model,
                 prompt_version=PROMPT_VERSION,
-                input_tokens=reply.input_tokens,
-                output_tokens=reply.output_tokens,
-                cost_usd=cost_usd,
-                llm_raw_output=reply.llm_raw_output,
+                input_tokens=sum(attempt.input_tokens for attempt in attempts),
+                output_tokens=sum(attempt.output_tokens for attempt in attempts),
+                cost_usd=sum((attempt.cost_usd for attempt in attempts), Decimal(0)),
+                llm_raw_output=run.reply.llm_raw_output,
             ),
-            attempts=[attempt],
+            attempts=attempts,
         )
 
     def _request_extraction(self, invoice_text: str, max_tokens: int) -> _AttemptReply:
