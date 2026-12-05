@@ -77,7 +77,7 @@ def _numbers_match(expected: Any, actual: Any) -> bool:
 def _to_two_places(value: Any) -> Decimal | None:
     if isinstance(value, float):
         # Guard: a float here means expected.json was loaded without parse_float=Decimal.
-        raise TypeError("Numbers must be Decimal, int or str, never float.")
+        raise TypeError("Got a float: load expected.json with json.load(..., parse_float=Decimal).")
     try:
         return Decimal(str(value).strip()).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
     except (InvalidOperation, ValueError):
