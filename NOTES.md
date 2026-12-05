@@ -43,3 +43,40 @@ Each entry: milestone, what happened, what was corrected or decided.
   in one `feat:` commit instead of three.
 - **Cross-check.** Running the validator on the field values from `expected.json` (07 with its
   as-written date `31/02/2026`) gives the expected status and code for all 10 samples.
+
+## M3 — Persistence
+
+- **Spec ambiguity: "three tables".** M3.1 said three tables, while M7.1 adds `extraction_attempts`
+  with its own migration. Asked the user: M3 creates only `invoices` and `invoice_line_items`;
+  `extraction_attempts` comes in M7.
+- **First draft added schema the spec did not ask for:** a `position >= 1` check constraint and a
+  `'[]'` server default on `rejection_reasons`. Removed both before committing (schema changes need
+  the user's OK). Kept `created_at DEFAULT now()`, which the spec implies but does not spell out.
+- **First draft of the repository filled nulls with defaults on read** (`or ""`, `or 0`). That
+  would quietly invent values. Removed: a null in a column the service always writes now fails
+  domain validation loudly.
+- **Migration written by hand, then checked for drift** with `alembic check` against a migrated DB:
+  "No new upgrade operations detected."
+- **Atomicity is local to the repository.** `save_invoice_if_new` runs inside a savepoint
+  (`begin_nested`), so the invoice and its lines are stored together or not at all, whatever the
+  caller's transaction does. The caller still owns the commit.
+- **Bare `ON CONFLICT DO NOTHING`** (no conflict target), as the spec writes it. The only other
+  unique key is the random UUID primary key.
+- **Blank supplier name normalizes to null**, so it never takes part in dedupe (same as a missing
+  supplier). Covered by a test.
+- **Test DB.** The test fixtures create `invoice_intake_test` if it is missing (works on an
+  existing volume, unlike an init script), refuse any database whose name does not end in `_test`,
+  and migrate it with the real Alembic migrations. Each test runs in a rolled-back transaction.
+- **Compose interpolation trap.** `${TEST_DATABASE_URL:?}` on the `test` service would make plain
+  `docker compose up` fail, because compose interpolates every service even in inactive profiles.
+  The `test` service uses `:-` plus `REQUIRE_DATABASE_TESTS=1`, so the suite fails (not skips)
+  there when the URL is missing. Locally without the URL, database tests are skipped.
+- **pytest cache warning in the container.** The non-root test user cannot write `.pytest_cache`;
+  the test image disables the cache plugin.
+- **`/health` returns 503 when the database is unreachable.** The spec says "liveness plus DB
+  check" without a status code for failure; 503 is the conventional choice. Verified live: 200 →
+  stop db → 503 → start db → 200 without restarting the API (`pool_pre_ping`).
+- **Open question (dedupe key and invoice numbers).** The unique index uses the raw
+  `invoice_number`, so `" INV-1"` and `"INV-1"` are not duplicates, and a blank `"  "` number
+  (rejected as missing by the validator) still takes part in dedupe. The spec says trimming happens
+  in dedupe comparisons. Raised with the user; not changed.
