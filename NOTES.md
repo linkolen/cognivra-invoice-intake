@@ -224,3 +224,21 @@ Each entry: milestone, what happened, what was corrected or decided.
   twice). Verified live: a 60 KB POST returns a 413 problem and logs no attempt.
 - **Restart check without the LLM** (with migration 0002): second `up` runs no upgrade, data
   survives. The spec's full version (evaluator twice) is deferred to the final real run.
+
+## M8 — Docs & delivery
+
+- **README written for a newcomer:** prerequisites, `.env` table, run, test, evaluate, reset,
+  architecture. Every command in it was taken from the setup the milestones verified. It includes
+  a `.env` check that prints no values (`docker compose config --quiet`) and the evaluator's
+  `--user "$(id -u)"` fallback for hosts where `samples_v0.1/` is not world-readable.
+- **Real key found in `.env.example` (not committed).** When the user added the key, it also
+  landed in the tracked `.env.example` in the working tree. Detected by `git status` (value checked
+  by prefix and length only, never printed). The file was never staged. A note in the README now
+  says `.env.example` is committed and must hold placeholders only.
+- **New pytest warning after a rebuild:** a `DeprecationWarning` from FastAPI's own telemetry
+  import of `opentelemetry._logs`. Transitive dependencies are not locked, so a rebuild picked up
+  a newer `opentelemetry`. Not our code; no impact. A lock file is on the two-more-days list.
+- **Secret scan (verification step 5):** `git grep` of the committed tree and `git log -p --all`
+  for `sk-ant-…`, AWS/GitHub key shapes, private keys and hard-coded passwords: 0 matches. No
+  `.env`, PDF, ZIP or root `SPEC.md` is tracked.
+- **No real volume existed before the final run** (`docker volume ls`), so no `down -v` was needed.
