@@ -15,6 +15,7 @@ RUN pip install .
 
 COPY alembic.ini ./
 COPY migrations ./migrations
+COPY evaluation ./evaluation
 
 USER appuser
 
