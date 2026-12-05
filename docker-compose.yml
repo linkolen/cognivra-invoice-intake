@@ -15,11 +15,25 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
-    build: .
+  migrate:
+    build:
+      context: .
+      target: runtime
+    command: ["alembic", "upgrade", "head"]
     depends_on:
       db:
         condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is not set}
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      target: runtime
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY is not set}
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is not set}
@@ -44,6 +58,20 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  test:
+    build:
+      context: .
+      target: test
+    profiles: ["test"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Not `:?` here: compose interpolates every service, and `up` must not need this variable.
+      # The test suite fails (instead of skipping database tests) when it is missing in this service.
+      TEST_DATABASE_URL: ${TEST_DATABASE_URL:-}
+      REQUIRE_DATABASE_TESTS: "1"
 
 volumes:
   postgres_data:
