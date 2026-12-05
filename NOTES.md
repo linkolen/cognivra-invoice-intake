@@ -242,3 +242,26 @@ Each entry: milestone, what happened, what was corrected or decided.
   for `sk-ant-…`, AWS/GitHub key shapes, private keys and hard-coded passwords: 0 matches. No
   `.env`, PDF, ZIP or root `SPEC.md` is tracked.
 - **No real volume existed before the final run** (`docker volume ls`), so no `down -v` was needed.
+
+## Final real run (M4/M5/M6/M7 deferred checks)
+
+Run on the user's key after M8 docs, on the real `invoice-intake` project. 33 LLM calls in total,
+**$0.2356** (82,912 input / 6,980 output tokens).
+
+- **Setup slip (user's `.env`, caught before any call):** `DATABASE_URL`/`TEST_DATABASE_URL` still
+  held the literal `<POSTGRES_PASSWORD>`, so `migrate` failed authentication. Diagnosed with a
+  script that printed only booleans (placeholder present? password matches?), never the values.
+- **Verification 2 (M5 "done when"):** `/health` → `{"status":"ok","database":"ok"}`; POST
+  `invoice_01` → **201 `accepted`**, $0.007724, 3.8 s. Repeat POST → 200, same `invoice_id`.
+- **Verification 4 (M6 "done when"):** evaluator → **100 % on all 8 fields**, `status` 10/10,
+  $0.007339 per document (target ≤ $0.02), average 2.24 s, p95 2.66 s (target ≤ 10 s). Rejections:
+  04 `TOTALS_MISMATCH`, 07 `INVALID_INVOICE_DATE`, 09 `MISSING_INVOICE_NUMBER`, as expected.
+- **Live retry evidence:** one call failed with `APIConnectionError`; attempt 2 succeeded. Both
+  attempts are in `extraction_attempts`, linked to the invoice.
+- **Logs:** 73 API log lines, all JSON, none containing invoice content.
+- **Verification 3 (M7 restart test) — spec contradiction found.** `down` (no `-v`) and `up`: no
+  migration ran, all rows survived (10 invoices / 26 lines). The evaluator twice then added
+  exactly **one invoice and two lines per run, all `invoice_09`**, which has no invoice number.
+  The spec also says "invoices without a number are never deduplicated" (tested in M3), so step
+  3's "row counts must be the same" cannot hold for this sample set. Behaviour was not changed;
+  raised with the user. Every numbered invoice returned 200 with no new row.
