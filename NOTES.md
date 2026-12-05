@@ -79,4 +79,48 @@ Each entry: milestone, what happened, what was corrected or decided.
 - **Open question (dedupe key and invoice numbers).** The unique index uses the raw
   `invoice_number`, so `" INV-1"` and `"INV-1"` are not duplicates, and a blank `"  "` number
   (rejected as missing by the validator) still takes part in dedupe. The spec says trimming happens
-  in dedupe comparisons. Raised with the user; not changed.
+  in dedupe comparisons. Raised with the user, who chose to keep the spec as written (known
+  limitation, listed in the M3 PR).
+
+## Plan change — real LLM calls
+
+- **All real Anthropic calls are deferred to one run at the end of development** (user decision,
+  after M3). The user will provide the API key in `.env`. This defers the optional M4 call on
+  `invoice_01`, the M5 "done when" manual POST, and the M6 full evaluator run. Until then every
+  test uses fakes.
+
+## M4 — Extraction
+
+- **SDK verification changed the design (approved spec change).** In anthropic 2.17.0,
+  `beta.messages.parse()` validates the reply inside the SDK. On a truncated reply
+  (`stop_reason: max_tokens`) it raises a bare pydantic `ValidationError` and drops `stop_reason`
+  and `usage` — proven with a local mock transport. That made two retry-table rows impossible
+  (double `max_tokens`; bill failed attempts). With the user's OK the extractor calls
+  `beta.messages.create` with the same schema constraint (`output_config.format` from the SDK's
+  public `transform_schema`) and validates the reply itself. `docs/SPEC.md` amended.
+- **`fallbacks` is beta-only.** It exists only on `client.beta.messages`, with the
+  `server-side-fallback-2026-07-01` beta header. Verified the header and body as the SDK sends them.
+- **LLM output schema separate from the domain model.** The domain `ExtractedInvoice` uses
+  `Decimal`, whose JSON schema lets the model answer with a plain number (float risk). The LLM
+  schema uses `string | null` numbers with a decimal pattern; every key is required and extra keys
+  are forbidden. The SDK moves `pattern` into the description, so the pattern is enforced by our
+  Pydantic validation, and a failure is a retryable malformed reply.
+- **Retry table edges not in the spec, decided conservatively:** other 4xx (409, 413, 422) are
+  fatal (no wasted calls); a second `max_tokens` truncation is fatal (the table says "once");
+  exceptions outside the table (our bugs) propagate unchanged. `retry-after` is used as sent,
+  without the 8 s cap, because the spec says it takes precedence.
+- **Tokens on the invoice are summed over all attempts**, like `cost_usd`, so cost always equals
+  tokens × prices. Cached input tokens are billed at the full input price (upper bound).
+- **`llm_raw_output` stores the whole API message** (`response.to_dict()`): id, model,
+  stop_reason, usage, and the model's JSON text byte for byte. More faithful than re-serialising
+  the parsed object.
+- **`llm_model` is the model that answered** (`response.model`), which differs from the setting
+  if the server-side fallback ran.
+- **`INITIAL_MAX_OUTPUT_TOKENS = 4096`** (constant, not an env var: the spec's config list has no
+  such variable). Unused tokens are not billed; truncation doubles it once.
+- **Prompt hardening:** `<invoice_text>` tags inside the invoice text are neutralised so the text
+  cannot close the data block early. A test checks the prompt contains no supplier name, invoice
+  number, line description or amount from `expected.json`.
+- **Error messages never carry invoice content.** Validation errors are reported as field paths
+  and error types only (tested).
+- **No real LLM call made.** The optional M4 call on `invoice_01` is deferred to the final run.

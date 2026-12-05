@@ -67,7 +67,7 @@ Cognivra practical test. Build a micro-service that takes supplier invoice text,
 **M4 — Extraction** (Must) · `m4-extraction`
 1. `invoice_extractor.py` protocol and `FakeInvoiceExtractor` for tests.
 2. `extraction_prompt.py` with the general rules, `<invoice_text>` delimiting and `PROMPT_VERSION`.
-3. `claude_invoice_extractor.py`: `messages.parse` with Sonnet 5.5, effort, fallbacks, usage and cost. Verify signatures against the installed SDK.
+3. `claude_invoice_extractor.py`: `beta.messages.create` with a JSON-schema `output_config.format` (built with `anthropic.transform_schema`) and our own Pydantic validation, Sonnet 5.5, effort, fallbacks, usage and cost. Verify signatures against the installed SDK. *(Amended in M4 with user approval: `messages.parse` drops `stop_reason` and `usage` on a truncated reply.)*
 4. `llm_retry_policy.py`: the retry/no-retry table, backoff with jitter, `retry-after`, `max_tokens` doubling.
 5. Tests with a fake client for every row of the retry table. No real calls.
 - **Done when:** retry tests are green.
@@ -125,7 +125,7 @@ sequenceDiagram
   Client->>API: POST /v1/invoices {invoice_text}
   API->>SVC: process_invoice_text(request_id, text)
   loop up to LLM_MAX_ATTEMPTS
-    SVC->>LLM: messages.parse(ExtractedInvoice)
+    SVC->>LLM: beta.messages.create(output_config.format = ExtractedInvoice schema)
     SVC->>PG: insert extraction_attempts row
   end
   SVC->>VAL: validate_invoice(extracted) -> status, reasons
@@ -185,7 +185,7 @@ sequenceDiagram
 ## LLM choice: Claude Sonnet 5.5
 - **Task fit:** reading semi-structured text into a fixed schema. Sonnet handles mixed formats reliably: French decimals `14 500,00`, `DD/MM` vs `DD.MM` dates, currency symbols (`SR`, `€`, `DA`, `US$`), and negative discount lines.
 - **Cost:** $2 / $10 per 1M tokens in/out. One invoice is about 1.5k input and 0.5k output tokens, so roughly $0.008 per document. That is half the price of Opus 5.5, with enough accuracy headroom for this task.
-- **Structured outputs:** `client.messages.parse(output_format=PydanticModel)` returns schema-valid JSON, so no fragile parsing on our side.
+- **Structured outputs:** the request carries the output JSON schema (`output_config.format`, built with the SDK's `transform_schema`), so replies are schema-constrained; the reply is validated with Pydantic in our code. *(Amended in M4 with user approval: `client.messages.parse` was the original choice, but in anthropic 2.17.0 it raises inside the SDK on a truncated reply and loses `stop_reason` and `usage`, which the retry table and cost tracking need. `fallbacks` also requires the beta endpoint.)*
 - **Effort `low`:** extraction does not need deep reasoning. `low` cuts tokens and latency. It can be changed through an env var.
 - **Safety net:** the server-side refusal fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`) is enabled.
 - **Swappable:** model name, effort and prices are env-configured. The extractor sits behind an interface, so other models or providers can plug in.
