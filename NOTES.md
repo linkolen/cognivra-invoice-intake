@@ -151,3 +151,39 @@ Each entry: milestone, what happened, what was corrected or decided.
 - **No live POST in the smoke test.** With a dummy key the container would still send the invoice
   to Anthropic. The live check covered `/health`, GET 404 and the OpenAPI contract instead.
 - **Deferred to the final real run:** M5 "done when" manual POST of `invoice_01` → 201 `accepted`.
+
+## M6 — Evaluator
+
+- **No new dependency for HTTP.** The evaluator POSTs with stdlib `urllib`; its HTTP code is
+  tested against a local `http.server` (201, 503, unreachable), never the real API.
+- **Evaluator reads env directly**, not the service `Settings`: it needs neither the API key nor
+  the database URL, which `Settings` requires. `INTAKE_API_BASE_URL` is required (exit 2 if
+  missing); `SAMPLES_DIRECTORY` defaults to `/samples` (the read-only mount).
+- **A failed request scores zero on every field.** Comparing an empty body would have "matched"
+  fields whose expected value is null (e.g. invoice_09's `invoice_number`). Tested.
+- **Float guard.** Comparing a float raises with a message naming `parse_float=Decimal`, so a
+  wrongly loaded `expected.json` fails loudly instead of giving false mismatches.
+- **Report extras within scope:** NFR targets next to the measured values (status 100 %, other
+  fields ≥ 90 %, cost ≤ $0.02, p95 ≤ 10 s), and p95/max latency next to the average. The command
+  still exits 0 after printing; it is not a CI gate yet (spec's evolution path).
+- **Import cycle.** `accuracy_report` needed the runner's result types and the runner needed the
+  report. Fixed with a type-only import instead of a function-level import.
+- **Two of my test mistakes:** a table row asserted with fixed spacing (column widths depend on
+  the longest field name), and counting `"10/10"` in the report (it also appears in
+  "Documents with a result: 10/10"). Tests now parse the accuracy table.
+- **Compose edit mistake:** inserting the `evaluator` block before `"  test:\n"` matched the end
+  of a healthcheck's `      test:` line and broke the YAML. Restored from git and inserted at an
+  exact anchor; `docker compose config` verified.
+- **Ruff first-party detection.** The top-level `evaluation` package was sorted as third-party.
+  `src = ["src", "."]` fixes it.
+- **Local permission trap (this working copy only).** `samples_v0.1/` and `invoices/` here are
+  `drwx------`. Git stores only file modes, so a fresh clone gets normal `755` directories. But in
+  this folder the container's non-root user cannot read them:
+  - test image: fixed with `COPY --chown=appuser:appuser`;
+  - evaluator bind mount: cannot be fixed in the image. Run it here with
+    `docker compose run --rm --user "$(id -u)" evaluator`, or the user can `chmod 755` the two
+    directories (no file content changes). `samples_v0.1/` was not modified.
+- **Dry run without the LLM.** Evaluator container pointed at a non-existent API: reads the mount,
+  attempts all 10 POSTs, prints every report section, failures score 0.
+- **Deferred to the final real run:** M6.6 full evaluator run (about $0.08) and the "done when"
+  (`status` at 100 %).
