@@ -92,12 +92,5 @@ class InvoiceResponse(BaseModel):
         )
 
 
-class ErrorResponse(BaseModel):
-    """Error body until the RFC 7807 handler lands in M7."""
-
-    detail: str
-    request_id: uuid.UUID
-
-
 def _decimal_as_string(value: Decimal | None) -> str | None:
     return None if value is None else str(value)

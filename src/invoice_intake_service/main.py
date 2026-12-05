@@ -5,6 +5,8 @@ from fastapi import FastAPI, Request, Response, status
 from sqlalchemy import Engine
 
 from invoice_intake_service.api.invoice_routes import router as invoice_router
+from invoice_intake_service.api.problem_details import register_problem_handlers
+from invoice_intake_service.api.request_context import assign_request_id
 from invoice_intake_service.extraction.claude_invoice_extractor import (
     create_claude_invoice_extractor,
 )
@@ -56,6 +58,8 @@ def create_app(
         return {"status": "unavailable", "database": "unavailable"}
 
     app.include_router(invoice_router)
+    register_problem_handlers(app)
+    app.middleware("http")(assign_request_id)
     return app
 
 
