@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine, make_url, text
-from sqlalchemy.orm import Session
+from sqlalchemy import Connection, Engine, create_engine, make_url, text
+from sqlalchemy.orm import Session, sessionmaker
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
@@ -60,14 +60,29 @@ def database_engine() -> Iterator[Engine]:
 
 
 @pytest.fixture
-def database_session(database_engine: Engine) -> Iterator[Session]:
+def database_connection(database_engine: Engine) -> Iterator[Connection]:
+    """A connection inside a transaction that is always rolled back after the test."""
     connection = database_engine.connect()
     outer_transaction = connection.begin()
-    # Commits and nested transactions inside the test become savepoints of the outer transaction.
-    session = Session(bind=connection, join_transaction_mode="create_savepoint")
     try:
-        yield session
+        yield connection
     finally:
-        session.close()
         outer_transaction.rollback()
         connection.close()
+
+
+@pytest.fixture
+def session_factory(database_connection: Connection) -> sessionmaker[Session]:
+    """Sessions bound to the test connection. Their commits become savepoints of the outer
+    transaction, so code that commits (the service) still leaves nothing behind."""
+    return sessionmaker(
+        bind=database_connection,
+        join_transaction_mode="create_savepoint",
+        expire_on_commit=False,
+    )
+
+
+@pytest.fixture
+def database_session(session_factory: sessionmaker[Session]) -> Iterator[Session]:
+    with session_factory() as session:
+        yield session
