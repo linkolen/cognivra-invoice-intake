@@ -265,3 +265,7 @@ Run on the user's key after M8 docs, on the real `invoice-intake` project. 33 LL
   The spec also says "invoices without a number are never deduplicated" (tested in M3), so step
   3's "row counts must be the same" cannot hold for this sample set. Behaviour was not changed;
   raised with the user. Every numbered invoice returned 200 with no new row.
+- **Agent mistake, kept as is (user decision).** The contradiction was in the agent's own spec
+  and was not caught when step 3 was written: checking the samples against the dedupe rule would
+  have shown `invoice_09` cannot be deduplicated. The user chose to keep both the behaviour and
+  the spec as written. Recorded under "what the agent got wrong" in `docs/DELIVERY_NOTE.md`.

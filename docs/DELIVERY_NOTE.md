@@ -17,9 +17,14 @@ p95 latency of 2.7 s. The whole final real run (33 calls) cost $0.24.
 - **It made small mistakes in the files it edited.** A YAML anchor matched the wrong place, a
   test assumed fixed column spacing, and evaluation code had an import cycle. All were fixed and
   logged in `NOTES.md`.
-- **It found gaps in the spec and asked instead of guessing.** The date rule had a hole, the
-  table count was ambiguous, and the restart test contradicts the rule that invoices without a
-  number are never deduplicated (`invoice_09` adds a row on every run).
+- **It found gaps in the spec and asked instead of guessing.** The date rule had a hole and the
+  table count was ambiguous.
+- **It wrote a self-contradicting check into the spec and didn't notice until the end.**
+  Verification step 3 says row counts must stay the same after running the evaluator twice. The
+  same spec says invoices without a number are never deduplicated, and `invoice_09` has no
+  number. So it adds a row on every run. A two-minute check of the samples against the dedupe rule
+  would have caught it at spec time; instead it surfaced in the final real run. Kept as is: no
+  number means no dedupe.
 
 **With two more days**
 1. Add a lock file (`uv` or `pip-tools`). An unpinned transitive dependency already brought a new
