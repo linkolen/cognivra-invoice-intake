@@ -65,6 +65,27 @@ class ExtractionFailedError(ExtractionError):
     """A non-retryable error (bad request, auth, refusal). The API answers 502."""
 
 
+class LlmReplyError(Exception):
+    """The LLM answered, but the reply is unusable. Tokens were still spent and are billed."""
+
+    def __init__(self, message: str, input_tokens: int, output_tokens: int) -> None:
+        super().__init__(message)
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+
+
+class TruncatedOutputError(LlmReplyError):
+    """`stop_reason == "max_tokens"`: the output did not fit."""
+
+
+class RefusalError(LlmReplyError):
+    """`stop_reason == "refusal"`, after any server-side fallback."""
+
+
+class MalformedOutputError(LlmReplyError):
+    """The reply does not validate against the output schema."""
+
+
 class InvoiceExtractor(Protocol):
     def extract_invoice_fields(self, invoice_text: str) -> ExtractionResult:
         """Return the fields as written, or raise an `ExtractionError` subclass."""
