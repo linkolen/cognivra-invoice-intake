@@ -9,7 +9,8 @@ from invoice_intake_service.persistence.database_tables import Base
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep loggers created before migrations (e.g. the app's, when migrating in-process).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

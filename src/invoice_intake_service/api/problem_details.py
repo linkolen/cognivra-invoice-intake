@@ -4,6 +4,7 @@ Body: `type`, `title`, `status`, `detail`, `request_id` (+ `errors` for validati
 Bodies never echo the request input, so invoice text cannot leak into error responses.
 """
 
+import logging
 import math
 import uuid
 from http import HTTPStatus
@@ -20,6 +21,8 @@ from invoice_intake_service.extraction.invoice_extractor import (
     ExtractionFailedError,
     ExtractionUnavailableError,
 )
+
+logger = logging.getLogger(__name__)
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 GENERIC_PROBLEM_TYPE = "about:blank"
@@ -109,7 +112,13 @@ async def _handle_extraction_failed(request: Request, error: Exception) -> JSONR
 
 async def _handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
     # Details stay in the logs; the client gets the request_id to quote.
-    return problem_response(request, 500, "An unexpected error occurred.")
+    response = problem_response(request, 500, "An unexpected error occurred.")
+    logger.error(
+        "unhandled_error",
+        exc_info=error,
+        extra={"request_id": request.state.request_id, "error_type": type(error).__name__},
+    )
+    return response
 
 
 def register_problem_handlers(app: FastAPI) -> None:

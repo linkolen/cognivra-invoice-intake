@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {
+    "json": {"()": "invoice_intake_service.structured_logging.JsonLogFormatter"}
+  },
+  "handlers": {
+    "stdout": {"class": "logging.StreamHandler", "formatter": "json", "stream": "ext://sys.stdout"}
+  },
+  "root": {"level": "INFO", "handlers": ["stdout"]},
+  "loggers": {
+    "uvicorn": {"level": "INFO", "handlers": [], "propagate": true},
+    "uvicorn.error": {"level": "INFO", "handlers": [], "propagate": true},
+    "uvicorn.access": {"level": "WARNING", "handlers": [], "propagate": false},
+    "httpx": {"level": "WARNING"},
+    "httpx2": {"level": "WARNING"},
+    "anthropic": {"level": "WARNING"}
+  }
+}

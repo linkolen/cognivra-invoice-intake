@@ -16,12 +16,15 @@ RUN pip install .
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY evaluation ./evaluation
+COPY logging_config.json ./
 
 USER appuser
 
 EXPOSE 8000
 
-CMD ["uvicorn", "invoice_intake_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# JSON logs from the first line; request lines come from the app, so uvicorn's access log is off.
+CMD ["uvicorn", "invoice_intake_service.main:app", "--host", "0.0.0.0", "--port", "8000", \
+     "--log-config", "logging_config.json", "--no-access-log"]
 
 
 # Test image: runtime plus dev dependencies and the test suite. Used by the `test` service only.
