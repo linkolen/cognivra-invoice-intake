@@ -29,12 +29,25 @@ class IntakeOutcome(NamedTuple):
     is_new: bool
 
 
+class InvoiceTextTooLargeError(Exception):
+    """The invoice text exceeds the size cap. Raised before any LLM call; the API answers 413."""
+
+    def __init__(self, actual_bytes: int, max_bytes: int) -> None:
+        super().__init__(f"Invoice text is {actual_bytes} bytes; the limit is {max_bytes}.")
+        self.actual_bytes = actual_bytes
+        self.max_bytes = max_bytes
+
+
 class InvoiceIntakeService:
     def __init__(
-        self, invoice_extractor: InvoiceExtractor, session_factory: sessionmaker[Session]
+        self,
+        invoice_extractor: InvoiceExtractor,
+        session_factory: sessionmaker[Session],
+        max_invoice_text_bytes: int = 51200,  # MAX_INVOICE_TEXT_BYTES default
     ) -> None:
         self._invoice_extractor = invoice_extractor
         self._session_factory = session_factory
+        self._max_invoice_text_bytes = max_invoice_text_bytes
 
     def process_invoice_text(
         self, request_id: uuid.UUID, invoice_text: str, source_filename: str | None = None
@@ -45,6 +58,10 @@ class InvoiceIntakeService:
         nothing is written to `invoices`. A rejected invoice is a normal outcome and is stored.
         Every LLM attempt is stored under `request_id` as it happens, whatever the outcome.
         """
+
+        invoice_text_bytes = len(invoice_text.encode("utf-8"))
+        if invoice_text_bytes > self._max_invoice_text_bytes:
+            raise InvoiceTextTooLargeError(invoice_text_bytes, self._max_invoice_text_bytes)
 
         def store_attempt(attempt: ExtractionAttempt) -> None:
             # Its own short transaction: kept even if the request fails later.

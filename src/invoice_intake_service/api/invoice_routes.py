@@ -31,6 +31,9 @@ RequestId = Annotated[uuid.UUID, Depends(read_request_id)]
             "model": InvoiceResponse,
             "description": "Duplicate: the existing invoice, nothing new stored.",
         },
+        status.HTTP_413_CONTENT_TOO_LARGE: problem_openapi_response(
+            "invoice_text exceeds MAX_INVOICE_TEXT_BYTES (UTF-8). No LLM call made."
+        ),
         status.HTTP_422_UNPROCESSABLE_CONTENT: problem_openapi_response("Invalid request body."),
         status.HTTP_502_BAD_GATEWAY: problem_openapi_response(
             "The LLM call failed with a non-retryable error. Nothing stored."
@@ -48,7 +51,7 @@ def submit_invoice(
 ) -> InvoiceResponse:
     """Extract, validate, deduplicate and store one invoice.
 
-    201 for a new invoice (accepted or rejected), 200 for a duplicate,
+    201 for a new invoice (accepted or rejected), 200 for a duplicate, 413 over the size cap,
     503 when LLM retries are exhausted, 502 on a non-retryable LLM error.
     """
     outcome = intake_service.process_invoice_text(

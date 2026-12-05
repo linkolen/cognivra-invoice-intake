@@ -21,6 +21,7 @@ from invoice_intake_service.extraction.invoice_extractor import (
     ExtractionFailedError,
     ExtractionUnavailableError,
 )
+from invoice_intake_service.services.invoice_intake_service import InvoiceTextTooLargeError
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,7 @@ PROBLEM_MEDIA_TYPE = "application/problem+json"
 GENERIC_PROBLEM_TYPE = "about:blank"
 EXTRACTION_UNAVAILABLE_TYPE = "urn:invoice-intake:problem:extraction-unavailable"
 EXTRACTION_FAILED_TYPE = "urn:invoice-intake:problem:extraction-failed"
+INVOICE_TEXT_TOO_LARGE_TYPE = "urn:invoice-intake:problem:invoice-text-too-large"
 
 
 class ProblemDetails(BaseModel):
@@ -110,6 +112,17 @@ async def _handle_extraction_failed(request: Request, error: Exception) -> JSONR
     )
 
 
+async def _handle_invoice_text_too_large(request: Request, error: Exception) -> JSONResponse:
+    assert isinstance(error, InvoiceTextTooLargeError)
+    return problem_response(
+        request,
+        413,
+        f"invoice_text is {error.actual_bytes} bytes (UTF-8); the limit is {error.max_bytes}.",
+        problem_type=INVOICE_TEXT_TOO_LARGE_TYPE,
+        title="Invoice text too large",
+    )
+
+
 async def _handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
     # Details stay in the logs; the client gets the request_id to quote.
     response = problem_response(request, 500, "An unexpected error occurred.")
@@ -126,6 +139,7 @@ def register_problem_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(ExtractionUnavailableError, _handle_extraction_unavailable)
     app.add_exception_handler(ExtractionFailedError, _handle_extraction_failed)
+    app.add_exception_handler(InvoiceTextTooLargeError, _handle_invoice_text_too_large)
     app.add_exception_handler(Exception, _handle_unexpected_error)
 
 

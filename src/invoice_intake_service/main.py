@@ -40,6 +40,7 @@ def create_app(
         app.state.invoice_intake_service = InvoiceIntakeService(
             invoice_extractor=create_claude_invoice_extractor(settings),
             session_factory=create_session_factory(engine),
+            max_invoice_text_bytes=settings.max_invoice_text_bytes,
         )
         yield
         engine.dispose()
