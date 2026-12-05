@@ -79,4 +79,12 @@ Each entry: milestone, what happened, what was corrected or decided.
 - **Open question (dedupe key and invoice numbers).** The unique index uses the raw
   `invoice_number`, so `" INV-1"` and `"INV-1"` are not duplicates, and a blank `"  "` number
   (rejected as missing by the validator) still takes part in dedupe. The spec says trimming happens
-  in dedupe comparisons. Raised with the user; not changed.
+  in dedupe comparisons. Raised with the user, who chose to keep the spec as written (known
+  limitation, listed in the M3 PR).
+
+## Plan change — real LLM calls
+
+- **All real Anthropic calls are deferred to one run at the end of development** (user decision,
+  after M3). The user will provide the API key in `.env`. This defers the optional M4 call on
+  `invoice_01`, the M5 "done when" manual POST, and the M6 full evaluator run. Until then every
+  test uses fakes.
