@@ -31,10 +31,12 @@ Each entry: milestone, what happened, what was corrected or decided.
 - **`date.fromisoformat` is looser than `YYYY-MM-DD`.** On Python 3.12 it also accepts
   `20261005` and `2026-W41-1`. The spec names `date.fromisoformat`, so the rule uses it as
   written; flagged to the user as an open question rather than tightened silently.
-- **Open question (date rule gap).** If `invoice_date_as_written` is null but
-  `invoice_date_iso_candidate` is an impossible date, no rule fires (`MISSING_INVOICE_DATE` needs
-  both null, `INVALID_INVOICE_DATE` needs `as_written` not null), so the invoice can be accepted
-  with a null derived date. Implemented literally; asked the user.
+- **Spec gap in the date rules (fixed with user approval).** If `invoice_date_as_written` was null
+  but `invoice_date_iso_candidate` was an impossible date, no rule fired (`MISSING_INVOICE_DATE`
+  needs both null, `INVALID_INVOICE_DATE` needed `as_written` not null), so the invoice could be
+  accepted with a null derived date. First implemented literally and raised with the user; the user
+  approved the fix: `INVALID_INVOICE_DATE` now fires when any date was extracted but no real date
+  can be derived. `docs/SPEC.md` amended; two tests added.
 - **`TOTALS_MISMATCH` detail when tax is missing.** `tax_amount` in `detail` is `null` (what was
   extracted), while the computation uses 0 as the spec says. `computed_total` shows the result.
 - **Commit granularity.** M2.1–M2.3 live in one module and were written together, so they landed

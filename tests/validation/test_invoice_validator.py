@@ -107,6 +107,32 @@ def test_invalid_invoice_date(iso_candidate: str | None) -> None:
     assert validated.extracted.invoice_date_iso_candidate == iso_candidate
 
 
+@pytest.mark.parametrize("iso_candidate", ["2026-02-31", "not a date"])
+def test_invalid_iso_candidate_without_written_date_is_rejected(iso_candidate: str) -> None:
+    extracted = build_invoice(
+        invoice_date_as_written=None, invoice_date_iso_candidate=iso_candidate
+    )
+
+    validated = validate_invoice(extracted)
+
+    assert validated.status is InvoiceStatus.REJECTED
+    assert [reason.code for reason in validated.rejection_reasons] == [Code.INVALID_INVOICE_DATE]
+    assert validated.rejection_reasons[0].detail == {
+        "invoice_date_as_written": None,
+        "invoice_date_iso_candidate": iso_candidate,
+    }
+    assert validated.invoice_date is None
+
+
+def test_valid_iso_candidate_without_written_date_is_accepted() -> None:
+    extracted = build_invoice(invoice_date_as_written=None, invoice_date_iso_candidate="2026-03-05")
+
+    validated = validate_invoice(extracted)
+
+    assert validated.status is InvoiceStatus.ACCEPTED
+    assert validated.invoice_date == date(2026, 3, 5)
+
+
 def test_missing_currency() -> None:
     assert reason_codes(build_invoice(currency=None)) == [Code.MISSING_CURRENCY]
 

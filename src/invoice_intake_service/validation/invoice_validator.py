@@ -52,7 +52,9 @@ def _check_invoice_date_present(extracted: ExtractedInvoice) -> RejectionReason 
 
 
 def _check_invoice_date_valid(extracted: ExtractedInvoice) -> RejectionReason | None:
-    if extracted.invoice_date_as_written is None:
+    # Fires whenever some date was extracted but no real date can be derived from it,
+    # including an impossible ISO candidate with no as-written value.
+    if extracted.invoice_date_as_written is None and extracted.invoice_date_iso_candidate is None:
         return None
     if _parse_iso_date(extracted.invoice_date_iso_candidate) is not None:
         return None
