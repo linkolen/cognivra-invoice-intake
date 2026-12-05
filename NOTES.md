@@ -124,3 +124,30 @@ Each entry: milestone, what happened, what was corrected or decided.
 - **Error messages never carry invoice content.** Validation errors are reported as field paths
   and error types only (tested).
 - **No real LLM call made.** The optional M4 call on `invoice_01` is deferred to the final run.
+
+## M5 — Service & API
+
+- **`Retry-After` always has a value.** When every attempt fails and the API sent no
+  `retry-after`, the 503 needs one anyway. The retry policy now falls back to
+  `LLM_RETRY_MAX_DELAY_SECONDS`; the route rounds up to whole seconds (`3.2` → `4`). Small change
+  to M4 code, with its own test.
+- **FastAPI return-type trap.** Annotating the POST route as `InvoiceResponse | JSONResponse`
+  made FastAPI fail at import ("Invalid args for response field"). Fixed by setting
+  `response_model=InvoiceResponse` explicitly; error paths return a `JSONResponse`, which bypasses
+  it.
+- **Error body before M7.** 502/503 return `{"detail", "request_id"}` as plain JSON. The spec's
+  RFC 7807 handler and `X-Request-ID` header are M7.2, so they were not pulled forward.
+- **`request_id` is generated per POST** and passed to `process_invoice_text`. It is used for
+  attempt logging from M7.
+- **GET of an unknown id returns 404**, and a malformed id 422 (FastAPI validation). The spec does
+  not state these; they are the conventional codes.
+- **Response follows the spec's shape exactly.** It does not include `invoice_date_iso_candidate`
+  or `source_filename` (both stored, not in the documented response). `position` is computed from
+  the stored order. A test checks every field `expected.json` scores is present.
+- **Test isolation with a committing service.** The service commits its own transaction, so the
+  fixtures now bind a session factory to the rolled-back test connection
+  (`join_transaction_mode="create_savepoint"`). Verified the test database has 0 invoices after
+  the run.
+- **No live POST in the smoke test.** With a dummy key the container would still send the invoice
+  to Anthropic. The live check covered `/health`, GET 404 and the OpenAPI contract instead.
+- **Deferred to the final real run:** M5 "done when" manual POST of `invoice_01` → 201 `accepted`.
