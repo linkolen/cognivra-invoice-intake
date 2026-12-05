@@ -55,7 +55,7 @@ class ExtractionUnavailableError(ExtractionError):
     """Every attempt failed with a transient error. The API answers 503."""
 
     def __init__(
-        self, message: str, attempts: list[ExtractionAttempt], retry_after_seconds: float | None
+        self, message: str, attempts: list[ExtractionAttempt], retry_after_seconds: float
     ) -> None:
         super().__init__(message, attempts)
         self.retry_after_seconds = retry_after_seconds

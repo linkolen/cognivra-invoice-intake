@@ -180,7 +180,10 @@ def run_with_retries[ReplyT](
     raise ExtractionUnavailableError(
         f"LLM call failed after {settings.max_attempts} attempts.",
         attempts,
-        retry_after_seconds=last_retry_after_seconds,
+        # Tells the client when to try again: the API's own hint, else our longest backoff.
+        retry_after_seconds=last_retry_after_seconds
+        if last_retry_after_seconds is not None
+        else settings.max_delay_seconds,
     )
 
 

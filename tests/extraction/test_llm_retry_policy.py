@@ -158,6 +158,16 @@ def test_exhaustion_carries_the_last_retry_after_for_the_503_response() -> None:
     assert raised.value.retry_after_seconds == 3.0
 
 
+def test_exhaustion_without_retry_after_suggests_the_max_backoff_delay() -> None:
+    errors = [build_connection_error() for _ in range(3)]
+    extractor, _, _ = make_extractor(errors, llm_retry_max_delay_seconds=8)
+
+    with pytest.raises(ExtractionUnavailableError) as raised:
+        extractor.extract_invoice_fields("invoice text")
+
+    assert raised.value.retry_after_seconds == 8
+
+
 # max_tokens: retry once with doubled max_tokens
 
 
