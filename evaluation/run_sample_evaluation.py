@@ -19,6 +19,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from evaluation.accuracy_report import build_accuracy_report
 from evaluation.field_comparison import SCORED_FIELDS, FieldComparison, compare_invoice_fields
 
 # Worst case per invoice: 3 attempts x 60 s timeout plus backoff. Above that, something is stuck.
@@ -119,9 +120,6 @@ def main() -> int:
         return 2
     samples_directory = Path(os.environ.get("SAMPLES_DIRECTORY", DEFAULT_SAMPLES_DIRECTORY))
     results = run_sample_evaluation(samples_directory, post_invoice_over_http(base_url))
-    # Imported here: accuracy_report imports this module's result types.
-    from evaluation.accuracy_report import build_accuracy_report
-
     print(build_accuracy_report(results))
     return 0
 

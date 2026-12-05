@@ -1,11 +1,15 @@
 """Formats evaluation results as plain-text tables for the terminal."""
 
+from __future__ import annotations
+
 import math
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from evaluation.field_comparison import SCORED_FIELDS
-from evaluation.run_sample_evaluation import SampleResult
+
+if TYPE_CHECKING:  # type-only import: the runner imports this module at runtime
+    from evaluation.run_sample_evaluation import SampleResult
 
 MAX_CELL_WIDTH = 70
 # Targets from the spec's non-functional requirements, shown next to the measured values.
