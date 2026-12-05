@@ -1,6 +1,8 @@
-from datetime import date
+import uuid
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -51,3 +53,38 @@ class ValidatedInvoice(BaseModel):
     status: InvoiceStatus
     rejection_reasons: list[RejectionReason] = Field(default_factory=list)
     invoice_date: date | None = None
+
+
+class ExtractionRecord(BaseModel):
+    """How the fields were obtained: model, prompt, usage, cost and the verbatim LLM output."""
+
+    model_config = ConfigDict(frozen=True)
+
+    llm_model: str
+    prompt_version: str
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal
+    llm_raw_output: dict[str, Any]
+
+
+class NewInvoice(BaseModel):
+    """Everything needed to store one processed invoice."""
+
+    model_config = ConfigDict(frozen=True)
+
+    source_filename: str | None
+    raw_text: str
+    validated: ValidatedInvoice
+    extraction: ExtractionRecord
+
+
+class Invoice(NewInvoice):
+    """A stored invoice. Its line items are always in printed order (position 1..N)."""
+
+    id: uuid.UUID
+    created_at: datetime
+
+    @property
+    def line_items(self) -> list[LineItem]:
+        return self.validated.extracted.line_items
