@@ -1,0 +1,49 @@
+name: invoice-intake
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: invoice_intake
+      POSTGRES_DB: invoice_intake
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invoice_intake -d invoice_intake"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY is not set}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is not set}
+      LLM_MODEL: ${LLM_MODEL:-claude-sonnet-5-5}
+      LLM_EFFORT: ${LLM_EFFORT:-low}
+      LLM_MAX_ATTEMPTS: ${LLM_MAX_ATTEMPTS:-3}
+      LLM_RETRY_BASE_DELAY_SECONDS: ${LLM_RETRY_BASE_DELAY_SECONDS:-1}
+      LLM_RETRY_MAX_DELAY_SECONDS: ${LLM_RETRY_MAX_DELAY_SECONDS:-8}
+      LLM_REQUEST_TIMEOUT_SECONDS: ${LLM_REQUEST_TIMEOUT_SECONDS:-60}
+      LLM_INPUT_PRICE_PER_MILLION_USD: ${LLM_INPUT_PRICE_PER_MILLION_USD:-2.00}
+      LLM_OUTPUT_PRICE_PER_MILLION_USD: ${LLM_OUTPUT_PRICE_PER_MILLION_USD:-10.00}
+      MAX_INVOICE_TEXT_BYTES: ${MAX_INVOICE_TEXT_BYTES:-51200}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  postgres_data:
