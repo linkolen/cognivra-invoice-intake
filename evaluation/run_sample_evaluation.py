@@ -119,9 +119,10 @@ def main() -> int:
         return 2
     samples_directory = Path(os.environ.get("SAMPLES_DIRECTORY", DEFAULT_SAMPLES_DIRECTORY))
     results = run_sample_evaluation(samples_directory, post_invoice_over_http(base_url))
-    for result in results:
-        matched = sum(comparison.matches for comparison in result.comparisons)
-        print(f"{result.file}: HTTP {result.reply.status_code}, {matched}/{len(SCORED_FIELDS)}")
+    # Imported here: accuracy_report imports this module's result types.
+    from evaluation.accuracy_report import build_accuracy_report
+
+    print(build_accuracy_report(results))
     return 0
 
 
