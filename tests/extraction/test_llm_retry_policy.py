@@ -347,3 +347,22 @@ def test_backoff_delays_come_from_settings() -> None:
     assert len(sleeps) == 2
     assert 0 <= sleeps[0] <= 2
     assert 0 <= sleeps[1] <= 3  # 4 capped to 3
+
+
+def test_each_attempt_is_reported_as_it_happens() -> None:
+    events: list[str] = []
+    client = FakeAnthropicClient([build_connection_error(), build_message()])
+    original_create = client.beta.messages.create
+
+    def create(**request: object) -> object:
+        events.append("call")
+        return original_create(**request)
+
+    client.beta.messages.create = create
+    extractor = ClaudeInvoiceExtractor(client, make_settings(), sleep=lambda _: None)  # type: ignore[arg-type]
+
+    extractor.extract_invoice_fields(
+        "invoice text", on_attempt=lambda attempt: events.append(f"attempt {attempt.outcome}")
+    )
+
+    assert events == ["call", "attempt retryable_error", "call", "attempt success"]

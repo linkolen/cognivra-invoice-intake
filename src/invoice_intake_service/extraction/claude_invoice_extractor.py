@@ -25,6 +25,7 @@ from invoice_intake_service.extraction.extraction_prompt import (
     build_user_message,
 )
 from invoice_intake_service.extraction.invoice_extractor import (
+    AttemptListener,
     ExtractionResult,
     MalformedOutputError,
     RefusalError,
@@ -97,7 +98,9 @@ class ClaudeInvoiceExtractor:
             max_delay_seconds=settings.llm_retry_max_delay_seconds,
         )
 
-    def extract_invoice_fields(self, invoice_text: str) -> ExtractionResult:
+    def extract_invoice_fields(
+        self, invoice_text: str, on_attempt: AttemptListener | None = None
+    ) -> ExtractionResult:
         def request_attempt(max_tokens: int) -> AttemptSuccess[_AttemptReply]:
             reply = self._request_extraction(invoice_text, max_tokens)
             return AttemptSuccess(reply, reply.input_tokens, reply.output_tokens)
@@ -108,6 +111,7 @@ class ClaudeInvoiceExtractor:
             settings=self._retry_settings,
             cost_of=self._cost_usd,
             sleep=self._sleep,
+            on_attempt=on_attempt,
         )
         attempts = run.attempts
         return ExtractionResult(

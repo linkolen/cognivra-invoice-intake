@@ -8,8 +8,12 @@ from typing import NamedTuple
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from invoice_intake_service.domain.extraction_attempt import ExtractionAttempt
 from invoice_intake_service.domain.invoice import Invoice, NewInvoice
 from invoice_intake_service.extraction.invoice_extractor import InvoiceExtractor
+from invoice_intake_service.persistence.extraction_attempt_repository import (
+    save_extraction_attempt,
+)
 from invoice_intake_service.persistence.invoice_repository import (
     find_invoice_by_id,
     save_invoice_if_new,
@@ -36,9 +40,17 @@ class InvoiceIntakeService:
 
         Extraction errors (`ExtractionUnavailableError`, `ExtractionFailedError`) propagate and
         nothing is written to `invoices`. A rejected invoice is a normal outcome and is stored.
-        `request_id` ties this request's work together; attempt logging uses it from M7.
+        Every LLM attempt is stored under `request_id` as it happens, whatever the outcome.
         """
-        extraction = self._invoice_extractor.extract_invoice_fields(invoice_text)
+
+        def store_attempt(attempt: ExtractionAttempt) -> None:
+            # Its own short transaction: kept even if the request fails later.
+            with self._session_factory() as session, session.begin():
+                save_extraction_attempt(session, request_id, attempt)
+
+        extraction = self._invoice_extractor.extract_invoice_fields(
+            invoice_text, on_attempt=store_attempt
+        )
         new_invoice = NewInvoice(
             source_filename=source_filename,
             raw_text=invoice_text,
@@ -46,7 +58,7 @@ class InvoiceIntakeService:
             extraction=extraction.record,
         )
         with self._session_factory() as session, session.begin():
-            saved = save_invoice_if_new(session, new_invoice)
+            saved = save_invoice_if_new(session, new_invoice, request_id)
         return IntakeOutcome(invoice=saved.invoice, is_new=saved.is_new)
 
     def find_invoice(self, invoice_id: uuid.UUID) -> Invoice | None:

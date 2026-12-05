@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from invoice_intake_service.domain.invoice import ExtractedInvoice, ExtractionRecord
 from invoice_intake_service.extraction.invoice_extractor import (
+    AttemptListener,
     AttemptOutcome,
     ExtractionAttempt,
     ExtractionError,
@@ -31,9 +32,14 @@ class FakeInvoiceExtractor:
         self._cost_usd = cost_usd
         self.received_texts: list[str] = []
 
-    def extract_invoice_fields(self, invoice_text: str) -> ExtractionResult:
+    def extract_invoice_fields(
+        self, invoice_text: str, on_attempt: AttemptListener | None = None
+    ) -> ExtractionResult:
         self.received_texts.append(invoice_text)
         if self._error is not None:
+            for failed_attempt in self._error.attempts:
+                if on_attempt is not None:
+                    on_attempt(failed_attempt)
             raise self._error
         attempt = ExtractionAttempt(
             attempt_number=1,
@@ -43,6 +49,8 @@ class FakeInvoiceExtractor:
             cost_usd=self._cost_usd,
             duration_ms=1,
         )
+        if on_attempt is not None:
+            on_attempt(attempt)
         return ExtractionResult(
             extracted=self._extracted,
             record=ExtractionRecord(
